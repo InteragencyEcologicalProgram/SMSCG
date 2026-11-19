@@ -5,16 +5,13 @@ library(cder)
 library(wql)
 
 #Plot Delta Outflow
-load("data/Dayflow_allw2024.RData")
-wytype = read_csv("data/wateryeartypes.csv") 
-dfw25 <- read_csv("Data/Dayflow_allw2025.csv") 
-
-#how does outflow in spring of a dry year look compared to summer/fall of a dry year?
+load("data/Dayflow_allw2025.RData")
+wytype = read_csv("data/wateryeartypes.csv")
 
 
 DFtest = DF %>%
   mutate(Month = month(Date), DOY = yday(Date)) %>%
-  filter( Year %in% c(2000:2024)) %>%
+  filter( WY %in% c(2000:2026)) %>%
   select(OUT, X2, CVP, SWP, Date, Month, DOY, Year, YT) %>%
   filter(OUT>0) %>%
   mutate(YT = factor(YT, levels = c("C", "D", "BN", "AN", "W")))
@@ -52,81 +49,89 @@ ggplot(DFtest, aes(x = DOY, y = OUT/43559, color = YT)) +
 
 ################################
 
-# OUtflow for 2025 is not on CDEC yet
-Outflow2025 = cdec_query("DTO",23, durations = "D", start.date = as.Date("2024-10-01"), as.Date("2025-10-31")) %>%
+# OUtflow for 2026 is not on CDEC yet
+Outflow2026 = cdec_query("DTO",23, durations = "D", start.date = as.Date("2025-10-01"), as.Date("2026-10-31")) %>%
   rename(Date = DateTime, OUT = Value) %>%
   select(Date, OUT) %>%
-  mutate(Year = year(Date), YT = case_when(Year ==2024 ~ "AN",
-                                           Year == 2023 ~ "W",
-                                           Year ==2025 ~ "2025",)) %>%
+  mutate(Year = year(Date), YT = case_when( Year ==2025 ~ "AN",
+                                            Year == 2026 ~ "2026")) %>%
   filter(OUT >0)
 
-DFw2025 = bind_rows(DF, Outflow2025) %>%
+DFw2026 = bind_rows(DF, Outflow2026) %>%
   mutate(Month = month(Date), DOY = yday(Date)) %>%
-  filter(Month %in% c(6:10), Year %in% c(2017:2025)) %>%
+  filter(Month %in% c(6:10), Year %in% c(2017:2026)) %>%
   select(OUT, X2, CVP, SWP, Date, Month, DOY, Year, YT) %>%
-  mutate(YT = case_when(Year == 2025 ~ "2025",
+  mutate(YT = case_when(Year == 2026 ~ "2026",
                         TRUE ~ YT)) %>%
-  mutate(YT = factor(YT, levels = c("C", "D", "BN","AN", "W", "2025"), 
-                     labels = c("Critical", "Dry", "Below Normal","Above Normal", "Wet", "2025")))
+  mutate(YT = factor(YT, levels = c("C", "D", "BN","AN", "W", "2026"), 
+                     labels = c("Critical", "Dry", "Below Normal","Above Normal", "Wet", "2026")))
 
 #plot for report
-ggplot(DFw2025, aes(x = DOY, y = OUT, group = as.factor(Year), color = YT, 
+ggplot(DFw2026, aes(x = DOY, y = OUT, group = as.factor(Year), color = YT, 
                     linewidth = as.factor(Year))) + 
   geom_line()+
   theme_bw()+
   ylab("Delta Outflow Index (cfs)")+
   xlab("Day of Year")+
-  scale_linewidth_manual(values = c(rep(.7, 8),  1.4), guide = NULL)+
+  scale_linewidth_manual(values = c(rep(.7, 9),  1.4), guide = NULL)+
   scale_color_manual(values = c("orangered", "orange", "gold3","seagreen", "blue", "black", "pink"), 
                      name = "Year Type")+
   scale_x_continuous(breaks = c(152, 182, 213, 244, 274, 305), 
                      labels = c("Jun", "Jul", "Aug", "Sep", "Oct", "Nov"))+
   theme(legend.position = "bottom", legend.margin = margin(t=0, r = 0, b = 0, l = 0))
 
-#ggsave("plots/NDOI2025.tiff", device = "tiff", width =6.5, height =4.5)
+ggsave("plots/NDOI2026.tiff", device = "tiff", width =6.5, height =4.5)
 
 #now get export data ######################################
 # 
-Exports2025 = cdec_query(stations = c("TRP", "HRO"), sensors = 70, start.date = ymd("2024-10-01"),
-                         end.date = today()) %>%
+Exports2026 = cdec_query(stations = c("TRP", "HRO"), sensors = 70, start.date = ymd("2025-10-01"),
+                         end.date =ymd("2026-10-31"), durations = "D") %>%
   pivot_wider(id_cols = c(DateTime), names_from = StationID, values_from = Value) %>%
   mutate(DOY = yday(DateTime), CVP = HRO, SWP = TRP, Year = year(DateTime), Date = date(DateTime))
 
-Ex2025 = group_by(Exports2025, Date, DOY, Year) %>%
+Ex2026 = group_by(Exports2026, Date, DOY, Year) %>%
   summarise(SWP = mean(SWP, na.rm = TRUE), CVP = mean(CVP, na.rm =T)) %>%
-  mutate(YT = case_when(Year == 2024 ~ "Above Normal",
-                        Year == 2025 ~ "2025"),
+  mutate(YT = case_when(Year == 2025 ~ "Above Normal",
+                        Year == 2026 ~ "2026"),
          Month = month(Date)) %>%
   filter(Month %in% c(6:10))
 
 #add to dayflow exports
-DFw2025 = bind_rows(DFw2025, Ex2025) %>%
-  filter(!is.na(SWP), !is.na(YT)) %>%
-  mutate(YT = factor(YT, levels = c("Critical", "Dry", "Below Normal", "Above Normal", "Wet", "2025")))
+DFw2026 = bind_rows(DF, Ex2026) %>%
+  filter(!is.na(SWP), !is.na(YT), Year %in% c(2017:2026)) %>%
+  mutate(YT = factor(YT, levels = c("C", "D", "BN", "AN", "W", "2026"),
+                     labels= c("Critical", "Dry", "Below Normal", "Above Normal", "Wet", "2026"))) %>%
+  mutate(DOY = yday(Date)) %>%
+  filter(DOY %in% c(152:305))
 
 #plot for report
-ggplot(DFw2025, aes(x = DOY, y = CVP+SWP, group = as.factor(Year), 
+ggplot(DFw2026, 
+       aes(x = DOY, y = CVP+SWP, group = as.factor(Year), 
                     color = YT, linewidth = as.factor(Year))) + 
   geom_line()+
   theme_bw()+
   ylab("CVP + SWP Exports (cfs)")+
   xlab("Day of Year")+
-  scale_linewidth_manual(values = c(rep(.7, 8), 1.4), guide = NULL)+
+  scale_linewidth_manual(values = c(rep(.7, 9), 1.4), guide = NULL)+
   scale_color_manual(values = c("orangered", "orange", "gold3","seagreen", "blue", "black", "pink"), 
                      name = "Year Type")+
   scale_x_continuous(breaks = c(152, 182, 213, 244, 274, 305), labels = c("Jun", "Jul", "Aug", "Sep", "Oct", "Nov"))+
   theme(legend.position = "bottom", legend.margin = margin(t=0, r = 0, b = 0, l = 0))
 
-#ggsave("plots/exports2025.tiff", device = "tiff", width =6.5, height =4.5)
+ggsave("plots/exports2026.tiff", device = "tiff", width =6.5, height =4.5)
 
 #now the plot of X2 ##################################
 
 #format 2025 Dayflow data in prep for combining with the rest of the dataset
 #Note this ends 9/30/2025
-Dayflow2025 <- dfw25 %>% 
-  mutate(DOY = yday(Date)
-         , YT = case_when(Year == 2024 ~"Above Normal",Year == 2025 ~ "2025")) %>% 
+Dayflow2026 <-DF %>% 
+  mutate(DOY = yday(Date)) %>%
+  filter(!is.na(SWP), !is.na(YT), Year %in% c(2017:2026)) %>%
+  mutate(YT = factor(YT, levels = c("C", "D", "BN", "AN", "W", "2026"),
+                     labels= c("Critical", "Dry", "Below Normal", "Above Normal", "Wet", "2026"))) %>%
+  mutate(DOY = yday(Date)) %>%
+  filter(DOY %in% c(152:305)) %>%
+
   #keep just the needed columns
   select(Year
          ,Month = Mo 
@@ -140,9 +145,9 @@ Dayflow2025 <- dfw25 %>%
   glimpse()
 
 
-#data not on dayflow yet for October 2025 so grab from CDEC
+#data not on dayflow yet for October 2026 so grab from CDEC
 X2 = cdec_query("CX2", sensors = 145,
-                start.date = as.Date("2025-10-01"), end.date =  as.Date("2025-11-01"))
+                start.date = as.Date("2025-10-01"), end.date =  as.Date("2026-11-01"))
 
 X2f = X2 %>% 
   mutate(X2, X2 = case_when(DataFlag == "v" 
@@ -150,31 +155,31 @@ X2f = X2 %>%
                               ~ 81, TRUE~ Value)
   , Date = as.Date(DateTime), Month = month(Date)
   ,Year = year(Date)
-  , YT = case_when(Year == 2024 ~"Above Normal",Year == 2025 ~ "2025")
+  , YT = case_when(Year == 2025 ~"Above Normal",Year == 2026 ~ "2026")
   ,DOY = yday(Date)) %>% 
   glimpse()
 
 #combine with dayflow
-X2w2025 = bind_rows(DFw2025, Dayflow2025, X2f) %>% 
-  filter(!is.na(X2), Month %in% c(6:10)
+X2w2026 = bind_rows(Dayflow2026, X2f) %>% 
+  filter(!is.na(X2), DOY %in% c(152:305)
          #, Date != "2025-09-25"
          ) %>%
-  mutate(YT = factor(YT, levels =  c("Critical", "Dry", "Below Normal", "Above Normal", "Wet", "2025")))
+  mutate(YT = factor(YT, levels =  c("Critical", "Dry", "Below Normal", "Above Normal", "Wet", "2026")))
 #what was the monthly average X2 in year year and month?
 
-monthlyx2 = mutate(X2w2025, Month = month(Date)) %>%
+monthlyx2 = mutate(X2w2026, Month = month(Date)) %>%
   group_by(Year, Month) %>%
   summarize(X2 = mean(X2, na.rm = T))
 
 #write.csv(monthlyx2, "outputs/monthlyx2.csv")
 
-ggplot(X2w2025, aes(x = DOY, y = X2, group = as.factor(Year), 
+ggplot(X2w2026, aes(x = DOY, y = X2, group = as.factor(Year), 
                     color = YT, linewidth = as.factor(Year))) + 
   geom_line()+
   theme_bw()+
   ylab("X2 (km)")+
   xlab("Day of Year")+
-  scale_linewidth_manual(values = c(rep(.7, 8), 1.4), guide = NULL)+
+  scale_linewidth_manual(values = c(rep(.7, 9), 1.4), guide = NULL)+
   scale_color_manual(values = c( "orangered", "orange", "gold3", "seagreen", "blue","black", "pink"), 
                      name = "Year Type")+
   geom_point(data = filter(X2w2025, DataFlag == "v"), 
@@ -185,23 +190,23 @@ ggplot(X2w2025, aes(x = DOY, y = X2, group = as.factor(Year),
   theme(legend.position = "bottom", legend.margin = margin(t=0, r = 0, b = 0, l = 0))
 
 
-#ggsave("plots/X22025.tiff", device = "tiff", width =6.5, height =4.5)
+ggsave("plots/X22026.tiff", device = "tiff", width =6.5, height =4.5)
 
 
 ######################################################################
 #BDL salinity versus previous years
 
-BDL = cdec_query("BDL", sensors = 100,
-                 start.date = as.Date("2011-06-01"), end.date = as.Date("2025-10-31"))
+BDL = cdec_query("BDL", sensors = 324,
+                 start.date = as.Date("2011-06-01"), end.date = as.Date("2026-10-31"))
 BDLdaily = filter(BDL, Value >1, Value < 30000, year(DateTime) >2016) %>%
   mutate(Date = date(DateTime), Year = year(DateTime), Month = month(DateTime)) %>%
   group_by(Date, Year, Month) %>%
   summarize(EC = mean(Value, na.rm = T), Salinity = ec2pss(EC/1000, 25)) %>%
-  left_join(wytype) %>%
-  mutate(DOY = yday(Date), YT = case_when(Year == 2025 ~ "2025",
+  left_join(wytype, by =c("Year" = "WY")) %>%
+  mutate(DOY = yday(Date), YT = case_when(Year == 2026 ~ "2026",
                                           TRUE ~ YT),
-         YT = factor(YT, levels = c("C", "D", "BN", "AN", "W", "2025"), 
-                     labels = c("Critical", "Dry", "Below Normal","Above Normal", "Wet", "2025"))) %>%
+         YT = factor(YT, levels = c("C", "D", "BN", "AN", "W", "2026"), 
+                     labels = c("Critical", "Dry", "Below Normal","Above Normal", "Wet", "2026"))) %>%
   filter(Month %in% c(6:10))
 
 #plot for report
@@ -210,13 +215,13 @@ ggplot(BDLdaily, aes(x = DOY, y = Salinity, group = as.factor(Year), color = YT,
   theme_bw()+
   ylab("Salinity at Belden's Landing (PSU)")+
   xlab("Day of Year")+
-  scale_linewidth_manual(values = c(rep(.7, 8), 1.4), guide = NULL)+
+  scale_linewidth_manual(values = c(rep(.7, 9), 1.4), guide = NULL)+
   scale_color_manual(values = c("orangered", "orange", "gold3","seagreen", "blue", "black"), name = "Year Type")+
   scale_x_continuous(breaks = c(152, 182, 213, 244, 274, 305), labels = c("Jun", "Jul", "Aug", "Sep", "Oct", "Nov"))+
   geom_hline(yintercept = 6, linetype =2, color = "green")+
   theme(legend.position = "bottom")
 
-#ggsave("plots/BDLsalinity2025.tiff", device = "tiff", width =6.5, height =4.5)
+ggsave("plots/BDLsalinity2026.tiff", device = "tiff", width =6.5, height =4.5)
 
 
 #now longer dataset with all the year types

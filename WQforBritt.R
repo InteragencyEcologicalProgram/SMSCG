@@ -3,6 +3,7 @@
 library(tidyverse)
 library(wql)
 library(cder)
+library(zoo)
 
 #pull most recent water quality data from CDEC
 WQ = cdec_query(c("GZM", "GZL", "BDL", "NSL", "RVB",  "HUN", "CSE"), 
@@ -41,6 +42,7 @@ ggplot(WQx, aes(x = DateTime, y = Value2, color = StationID)) +
 #Calculate daily means
 WQmean = WQx %>%
   mutate(Date = date(DateTime)) %>%
+  filter(Date != today()) %>%
   group_by(Date, StationID, SensorType, Analyte) %>%
   summarize(Value = mean(Value, na.rm = T), Value2 = mean(Value2, na.rm = T))
 

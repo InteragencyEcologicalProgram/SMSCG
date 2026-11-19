@@ -42,8 +42,8 @@ ggplot(X2, aes(x = DOY, y = Value, color = as.factor(Year))) +
 ggplot(filter(X2, Year ==2026, X2km >65), aes(x = DOY, y = X2km)) +
   geom_point(aes(color = DataFlag))+ geom_line()+
   
-  coord_cartesian(xlim = c(100, 205), ylim = c(65, 85))+
-  scale_x_continuous(breaks = c(120,152, 182), labels = c("May", "Jun", "Jul"))+
+  coord_cartesian(xlim = c(100, 305), ylim = c(65, 85))+
+  scale_x_continuous(breaks = c(120,152, 182, 213, 244, 274), labels = c("May", "Jun", "Jul", "Aug", "Sep", "Oct"))+
   ylab("X2")+
   xlab("Date")+
   scale_color_manual(values = c("black", "red"), labels = c("Value", ">81km"))+
@@ -52,8 +52,8 @@ ggplot(filter(X2, Year ==2026, X2km >65), aes(x = DOY, y = X2km)) +
 #what about Dleta outflow and inflow and stuff?
 Outflow2026 = cdec_query("DTO",23, durations = "D", start.date = as.Date("2026-5-01"), today()) %>%
   rename(Date = DateTime, OUT = Value) %>%
-  select(Date, OUT) #%>%
-  #filter(OUT >0)
+  select(Date, OUT) %>%
+  filter(OUT >0)
 
 ggplot(Outflow2026, aes(x = Date, y = OUT))+ geom_line() + geom_point()+ 
   ylab("Outflow (CFS) from CDEC station DTO")
@@ -89,6 +89,9 @@ WQx = mutate(WQ, Value2 = case_when(SensorNumber %in% c(100, 324) ~ ec2pss(Value
          !(SensorNumber ==27 & Value2>200), 
          !(SensorNumber ==28 & Value2>20))
 
+
+ggplot(filter(WQx, StationID == "NSL", Analyte == "Salinity"), aes(x = ObsDate, y = Value2)) + geom_line()+
+  ylab("Salinity") + xlab("Date/time")
 
 cuttoffs = data.frame(Analyte = c("Salinity", "Chlorophyll", "Temperature", "Turbidity", "Temperature"),
                       cutoff = c(6, 10, 22, 12, 25))
@@ -137,7 +140,6 @@ ggplot(filter(WQmean, StationID %in% c("BDL", "NSL", "HUN"), Analyte== "Salinity
   theme_bw()
 
 #threeday rolling average
-library(zoo)
 
 BDLroll = filter(WQmean, StationID == "BDL", Analyte== "Salinity")
   
@@ -201,7 +203,7 @@ gatedates25 = data.frame(StartDate = c(ymd("2025-06-23"), ymd("2025-09-05")),
                          ynudge =c(0, 0))
 
 gatedates26 = data.frame(StartDate = c(ymd("2026-07-01")),
-                         EndDate = c(today()),
+                         EndDate = c(ymd("2026-09-08")),
                          Type = c("SMSCG"),
                          xval = c(ymd("2026-07-07")),
                          ynudge =c(0, 0))
@@ -220,12 +222,14 @@ scale_fill_manual(values = c("grey60", "tan1"), name = "Action\nPeriod")+
  geom_hline(data = cuttoffs, aes(yintercept = cutoff), color = "red", 
              linetype =2, linewidth =1)+
   facet_wrap(~Analyte, scales = "free_y")+
-  geom_line( linewidth =1)   + theme_bw() +ylab(NULL)# +
+  geom_line( linewidth =1)   + theme_bw() +ylab("Daily average")# +
  #geom_text(data = gatedates2, aes(y = yval+yoff*yval*ynudge,x = xval, label = Type), 
         #    inherit.aes = FALSE, hjust =0)
 
 
 ggsave("plots/ContWQ_2026.tiff", width =10, height =6, device = "tiff")
+
+
 
 ##########plots for Lenny #####################
 
@@ -234,8 +238,15 @@ cuttoffs2 = data.frame(Analyte = c("Salinity", "Temperature", "Temperature", "Te
                       Type = c("Max Good Habitat", "Max Good Habitat", "Lethal", "Offramp"))
 
 lennyWQ = filter(WQmean, StationID %in% c("RVB", "BDL", "GZL"), Analyte %in% c("Salinity", "Temperature")) %>%
+  filter(Date != today()) %>%
   group_by(StationID, Analyte) %>%
-  mutate(RollValue = rollmean(Value2, 3, na.pad =T)) %>%
+  mutate(RollValue = rollmean(Value2,3, na.pad =T, align ="right")) %>%
+  ungroup()
+
+
+lennyWQ2 = filter(WQx, StationID %in% c("RVB", "BDL", "GZL"), Analyte %in% c("Salinity", "Temperature"), Duration == "E") %>%
+  group_by(StationID, Analyte) %>%
+  mutate(RollValue = rollmean(Value2, 288, na.pad =T, align ="right")) %>%
   ungroup()
 
 ggplot(lennyWQ,
@@ -252,7 +263,68 @@ ggplot(lennyWQ,
   scale_linetype(guide = NULL)+
   scale_color_manual(values = c("salmon", "green3", "blue"), labels = c("Belden's Landing", "Grizzly Bay", "Rio Vista"))+
   geom_line( linewidth =1)   + theme_bw() +ylab("Three Day Rolling Average") +
-xlab(NULL)
+  xlab(NULL)
+
+ggplot(lennyWQ,
+       aes(x = Date, y = Value2, color = StationID)) + 
+  geom_rect(data = gatedates26, aes(ymin = -Inf, ymax = Inf,xmin = StartDate, xmax = EndDate),
+            inherit.aes = FALSE, alpha = 0.3, fill = "grey")+
+  geom_hline(data = cuttoffs2, aes(yintercept = cutoff, linetype = Type), linewidth =1)+
+  geom_text(data = cuttoffs2, aes(x = ymd("2026-05-01"), y = cutoff+.1, label = Type), 
+            inherit.aes = F, vjust =0, hjust =0)+
+  geom_text(data = filter(cuttoffs2, Type == "Max Good Habitat"), 
+            aes(x = ymd("2026-07-05"), y = cutoff+.1, label = "SMSCG Operations"), 
+            inherit.aes = F, vjust =0, hjust =0, angle = 90)+
+  facet_wrap(~Analyte, scales = "free_y")+
+  scale_linetype(guide = NULL)+
+  scale_color_manual(values = c("salmon", "green3", "blue"), labels = c("Belden's Landing", "Grizzly Bay", "Rio Vista"))+
+  geom_line( linewidth =1)   + theme_bw() +ylab("Daily Mean") +
+  xlab(NULL)
+
+
+RVB = filter(WQx, StationID == "RVB", Analyte == "Temperature")
+ggplot(RVB, aes(x = ObsDate, y = Value2)) + geom_line()+ ylab("Water Temperature (C)")+
+  ggtitle("Rio Vista Water Temperature (15-minute data)")
+
+ggplot( filter(lennyWQ, StationID == "RVB", Analyte == "Temperature"), aes(x = Date, y = RollValue)) + geom_line()+ ylab("Water Temperature (C)")+
+  ggtitle("Rio Vista Water Temperature (3-day average)")+
+  geom_hline(data = filter(cuttoffs2, Analyte == "Temperature"), aes(yintercept = cutoff, linetype = Type), linewidth =1)+
+  geom_text(data = filter(cuttoffs2, Analyte == "Temperature"), aes(x = ymd("2026-05-01"), y = cutoff+.1, label = Type), 
+            inherit.aes = F, vjust =0, hjust =0)
+  
+
+RVBcdec = cdec_query("RVB", 25, start.date = ymd("2011-01-01"), end.date = today(), duration = "D")
+
+RVBmeana = RVBcdec %>% 
+  mutate(Temp = (Value - 32)*5/9, Rollmean = rollmean(Temp, 3, na.pad =T, align ="right")) %>%
+    filter(month(ObsDate) %in% c(5,6,7,8,9,10)) %>%
+  mutate(DOY = yday(ObsDate), Year = year(ObsDate), Month = month(ObsDate))
+
+ggplot(RVBmeana, aes(x = DOY, y = Rollmean, color = as.factor(Year))) + geom_line() +
+  geom_hline(yintercept = 20)
+
+ggplot(filter(RVBmeana, Month %in% c(9,10)),  aes(x = DOY, y = Rollmean, color = as.factor(Year))) + geom_line() +
+  geom_hline(yintercept = 20)+
+  scale_x_continuous(breaks = c(244, 258, 274, 288), labels = c("Sep 1", "Sep 15", "Oct 1", "Oct 15"))+
+  coord_cartesian(ylim = c(15, 25))+
+  annotate("text", x = 244, y = 19.5, label = "2026")+
+  annotate("segment", x = 244, xend = 249, y = 19.6, yend = 20)+
+  
+  annotate("point", x = 249.5, y =20, shape = 21, color = "red", size =5)+
+  ggtitle("Rio Vista Water Temperature")+
+  ylab("Three-day Rolling Average Temperature (degrees C)")+
+  xlab("Day of Year")
+
+RVB_forCDFW = filter(RVBmeana, year(ObsDate) == 2026)  
+
+write.csv(RVB_forCDFW, file = c("outputs/RVB_temperature2026.csv"))
+
+#what was the DOY for each year that we first got below 20 C?
+offramp = filter(RVBmeana, Month %in% c(9,10)) %>%
+  mutate(Below20 = case_when(Rollmean <20 ~ "YES",
+                             TRUE ~ "NO")) %>%
+  group_by(Year) %>%
+  summarize(FirtDay = min(DOY[which(Below20 == "YES")]))
 
 #version with specific conductance for landowners ################################
 #6ppt is similar about 10600 uS/mm
@@ -283,11 +355,11 @@ ggplot(droplevels(filter(WQmean,Analyte == "Salinity", Date != ymd("2025-09-21")
 
 
 ###########################################################################################
-#plot of 2025 data for SF report ##############################################
+#plot of 2026 data for SF report ##############################################
 #add a few more stations - to be updated with QAQC'd stuff later
 
 WQ2 = cdec_query(c("GOD", "GZB", "HON", "MAL", "MSL", "RYC", "SSI"), sensors = c(100, 25, 27, 28),
-                start.date = as.Date("2024-06-01"), end.date = "2024-11-01")
+                start.date = as.Date("2026-06-01"), end.date = "2026-11-01")
 WQ2b = mutate(WQ2, Value2 = case_when(SensorNumber == 100 ~ ec2pss(Value/1000, 25),
                                       SensorNumber == 25 ~ (Value - 32)*5/9,
                                       SensorNumber == 25 & Value >30 ~ NA,
@@ -385,15 +457,49 @@ ggplot(dailychl, aes(x = Yday, y = Value, color = as.factor(year(Date))))+
   ylab("Chlorophyl")+
   xlab("Day of year")
 
+#chlorophyll for 2026 ######################################################
+
+
+
+chl = cdec_query(c("BDL", "NSL", "VOL", "HSL", "GZS", "MSL", "HUN",
+                  "GYS", "FLT", "IBS", "GOD","GZL"), sensors = c(28),
+                 start.date = as.Date("2026-06-01"), end.date = today()) %>%
+  filter(Value <300, Value >0) %>%
+  mutate(Yday = yday(ObsDate))
+
+
+ggplot(chl,
+       aes(x = ObsDate, y = Value, color = StationID)) + 
+  geom_line( linewidth =1)   + theme_bw() +ylab("Chlorophyll (ug/L)")
+
+
+ggplot(chl,
+       aes(x = ObsDate, y = Value, color = StationID)) + 
+  geom_line( linewidth =.75)   + theme_bw() +ylab("Chlorophyll (ug/L)")+
+  coord_cartesian(ylim = c(0,50), xlim = c(ymd_hm("2026-09-01 00:00"), now()))
+
+
+ggplot(filter(WQx, StationID == "HUN", Analyte == "Chlorophyll"),
+       aes(x = ObsDate, y = Value2, color = StationID)) + 
+  facet_wrap(~Analyte, scales = "free_y")+
+  geom_line( linewidth =1)   + theme_bw() +ylab("Chlorophyll (ug/L)")
+
+DO = cdec_query(c("BDL", "NSL", "VOL", "HSL", "GZS", "MSL", "HUN",
+                   "GYS", "FLT", "IBS", "GOD","GZL"), sensors = c(28),
+                 start.date = as.Date("2026-06-01"), end.date = today()) %>%
+  filter(Value <300, Value >0) %>%
+  mutate(Yday = yday(ObsDate))
+
+
 ###########################################################
 #make some plots for the 100 TAF memo #######################################
  
 
 #pull data from both sites, attach water year type, average by water year type and DOY, compare to this year
 
-WQ = cdec_query(c("BDL","RVB"), sensors = c(100, 25, 27),
-                start.date = as.Date("2000-01-01"), end.date = as.Date("2024-11-30"))
-str(WQ)
+WQa = cdec_query(c("BDL","RVB"), sensors = c(100, 25, 27),
+                start.date = as.Date("2000-01-01"), end.date = as.Date("2026-11-30"))
+str(WQa)
 
 ggplot(WQ, aes(x = DateTime, y = Value, color = StationID)) + facet_wrap(~SensorType, scales = "free_y")+
   geom_line()
@@ -529,3 +635,49 @@ velocity = cdec_query(c("GZB", "GZM", "GZL", "BDL", "NSL", "RVB",  "HUN", "CSE")
 vel = mutate(velocity, Velocity = Value/3.281)
 
 ggplot(vel, aes(x = ObsDate,y = Velocity)) + geom_line()
+
+#compare 2026 to previous years ####################
+
+wqold = read_csv("Data/SMSCG_wq_data_2017-2025_final.csv")
+temp2026 = filter(WQmean, Analyte == "Temperature") %>%
+  rename(Temperature = Value2)
+alltemp = wqold %>%
+  rename(Value2 = WaterTemperature, StationID = station) %>%
+  mutate(Date = date(date_time_pst)) %>%
+  group_by(Date, StationID) %>%
+  summarize(Temperature = mean(Value2, na.rm =T)) %>%
+  bind_rows(temp2026) %>%
+  mutate(Year = year(Date), DOY = yday(Date)) %>%
+  filter(DOY %in% c(153:305))
+
+ggplot(filter(alltemp, StationID == "BDL"), aes(x = DOY, y = Temperature, color = as.factor(Year)))+
+  geom_line()
+
+ggplot(filter(alltemp, StationID == "BDL", Year %in% c(2024, 2025, 2026)), aes(x = DOY, y = Temperature, color = as.factor(Year)))+
+  geom_line()
+
+
+WQsup = cdec_query(c("BDL"), 
+                sensors = c(100, 25, 27, 28, 324),
+                start.date = as.Date("2024-05-01"), end.date =  today())
+unique(WQ$SensorType)
+str(WQ)
+
+
+WQxsup = mutate(WQsup, Value2 = case_when(SensorNumber %in% c(100, 324) ~ ec2pss(Value/1000, 25),
+                                    SensorNumber == 25 ~ (Value - 32)*5/9,
+                                    #SensorNumber == 25 & Value >30 ~ NA,
+                                    SensorNumber == 25 & Value <40 ~ NA,
+                                    TRUE~ Value),
+             Analyte = factor(SensorType, levels = c("EL COND", "CHLORPH", "TEMP W", "TURB W", "SPC @25C"), 
+                              labels = c("Salinity", "Chlorophyll", "Temperature", "Turbidity", "Salinity"))) %>%
+  filter(Value2 >0, !(SensorNumber ==25 & Value2>26),
+         !(SensorNumber ==25 & Value<60),
+         !(SensorNumber ==25 & Value>90), 
+         !(SensorNumber ==27 & Value2>200), 
+         !(SensorNumber ==28 & Value2>20))
+
+ggplot(filter(WQxsup, Analyte == "Salinity"), aes(x = ObsDate, y = Value2)) + geom_line()+ facet_wrap(~Analyte)
+
+ggplot(filter(WQxsup, Analyte == "Salinity"), aes(x = DateTime, y = Value2)) + geom_line()+ facet_wrap(~Analyte)+
+  xlim(ymd_hm("2025-11-1 00:00"), ymd_hm("2026-2-20 00:00"))
